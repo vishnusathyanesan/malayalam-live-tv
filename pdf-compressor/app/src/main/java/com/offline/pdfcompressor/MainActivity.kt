@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.format.Formatter
 import android.view.WindowManager
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,7 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.offline.pdfcompressor.databinding.ActivityMainBinding
 import com.offline.pdfcompressor.engine.CompressionLevel
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private val model: CompressViewModel by viewModels()
+    private val updates: UpdateViewModel by viewModels()
     private lateinit var ui: ActivityMainBinding
 
     private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -34,6 +37,10 @@ class MainActivity : AppCompatActivity() {
     }
     private val savePdf = registerForActivityResult(ActivityResultContracts.CreateDocument(PDF)) { uri ->
         if (uri != null) model.save(uri)
+    }
+
+    private val allowInstall = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (packageManager.canRequestPackageInstalls()) updates.download()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +65,10 @@ class MainActivity : AppCompatActivity() {
         }
         ui.share.setOnClickListener { (model.state.value as? UiState.Done)?.let(::share) }
 
+        ui.update.setOnClickListener {
+            if (updates.state.value.release != null) startUpdate() else updates.check(userAsked = true)
+        }
+
         ui.levels.check(
             when (model.level) {
                 CompressionLevel.LIGHT -> R.id.level_light
@@ -76,6 +87,8 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.state.collect(::render) }
+                launch { updates.state.collect(::renderUpdate) }
+                launch { updates.events.collect(::onUpdateEvent) }
                 launch { model.messages.collect { Snackbar.make(ui.root, it, Snackbar.LENGTH_LONG).show() } }
             }
         }
@@ -103,6 +116,8 @@ class MainActivity : AppCompatActivity() {
         ui.readyGroup.isVisible = state is UiState.Ready
         ui.workingGroup.isVisible = state is UiState.Working
         ui.doneGroup.isVisible = state is UiState.Done
+        // The first two centre themselves in the free space; the others leave it at the bottom.
+        ui.filler.isVisible = state !is UiState.Empty && state !is UiState.Opening
         val pdf = when (state) {
             is UiState.Ready -> state.pdf
             is UiState.Working -> state.pdf
@@ -139,6 +154,46 @@ class MainActivity : AppCompatActivity() {
             ui.resultTitle.setText(R.string.no_gain)
             ui.resultDetail.setText(R.string.no_gain_detail)
         }
+    }
+
+    private fun renderUpdate(state: UpdateState) {
+        ui.update.isEnabled = state.progress == null
+        ui.update.text = when {
+            state.progress != null -> getString(R.string.downloading_update, state.progress)
+            state.release != null -> getString(R.string.update_to, state.release.versionName)
+            else -> getString(R.string.check_updates, BuildConfig.VERSION_NAME)
+        }
+    }
+
+    private fun onUpdateEvent(event: UpdateEvent) {
+        when (event) {
+            is UpdateEvent.Message -> Snackbar.make(ui.root, event.text, Snackbar.LENGTH_LONG).show()
+            is UpdateEvent.Install -> startActivity(updates.updater.installIntent(event.apk))
+            is UpdateEvent.Offer -> MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.update_available)
+                .setMessage(getString(R.string.update_message, event.release.versionName, BuildConfig.VERSION_NAME))
+                .setPositiveButton(R.string.update_now) { _, _ -> startUpdate() }
+                .setNegativeButton(R.string.later, null)
+                .show()
+        }
+    }
+
+    /** Android needs a one-time permission before an app may offer an APK for installation. */
+    private fun startUpdate() {
+        if (packageManager.canRequestPackageInstalls()) {
+            updates.download()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.allow_install_title)
+            .setMessage(R.string.allow_install_message)
+            .setPositiveButton(R.string.open_settings) { _, _ ->
+                allowInstall.launch(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)

@@ -1,7 +1,9 @@
 # PDF Compressor
 
-An Android app (8.0 and later) that makes PDFs smaller entirely on the phone. It has no internet
-permission, so files cannot leave the device through it.
+An Android app (8.0 and later) that makes PDFs smaller entirely on the phone. PDFs are never
+uploaded; the app only goes online to check for its own updates, and works without a connection.
+
+**Download:** <https://github.com/vishnusathyanesan/malayalam-live-tv/releases/download/pdf-compressor/PdfCompressor.apk>
 
 Choose a PDF in the app, or send one to it from another app's share menu. Pick a level, then save
 or share the smaller copy. The original is never changed.
@@ -21,14 +23,24 @@ or share the smaller copy. The original is never changed.
 - A digital signature is not valid in the compressed copy; the app says so.
 - CMYK, JPEG 2000 and black-and-white fax-type images are kept as they are.
 
+## Updates
+
+The app checks for a newer version each time it opens and offers to install it; the button at the
+bottom checks on demand. Android always asks to confirm, and the first time to allow installs from
+this app.
+
+The *Build PDF Compressor* workflow publishes each build to the fixed `pdf-compressor` release,
+replacing the APK there. The version is in the release title, which the app reads. The release must
+never be marked "latest": Malayalam Live TV looks for its own updates there. Both apps are signed
+with `signing/release.p12`, unlocked by the `SIGNING_PASSWORD` secret.
+
 ## Build
 
 Needs JDK 17 or later and the Android SDK (platform 35):
 
     ./gradlew testDebugUnitTest assembleRelease
 
-The APK is `app/build/outputs/apk/release/app-release.apk`. It is signed with the building
-machine's debug key, so an APK built elsewhere will not install over it. Use your own key before
-publishing. On GitHub, the *Build PDF Compressor* workflow attaches an APK to each run.
+The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the building machine's
+debug key, so it cannot replace a downloaded one.
 
 Set `PDF_TEST_OUTPUT` to an existing folder to keep the PDFs and screenshots the tests produce.

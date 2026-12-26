@@ -2,13 +2,19 @@ name: Build PDF Compressor
 
 on:
   push:
+    branches: ["**"]
     paths:
       - "pdf-compressor/**"
       - ".github/workflows/build-pdf-compressor.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+# Two runs must not replace the published APK at the same time.
+concurrency:
+  group: build-pdf-compressor
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -23,8 +29,44 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      # The key is created by build-apk.yml; both apps use it.
+      - name: Signing key
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_PASSWORD" ] && [ -f ../signing/release.p12 ]; then
+            echo "SIGNING_KEYSTORE=$GITHUB_WORKSPACE/signing/release.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key: this build will not be published."
+          fi
+
+      - name: Test and build
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk PdfCompressor.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs PdfCompressor.apk
       - uses: actions/upload-artifact@v4
         with:
           name: PdfCompressor-apk
-          path: pdf-compressor/app/build/outputs/apk/release/app-release.apk
+          path: pdf-compressor/PdfCompressor.apk
+
+      # One release whose APK is replaced each time, so the download link never changes. It must not
+      # become "latest", where Malayalam Live TV looks for its own updates. The title changes last:
+      # it is what tells the app that a new version is ready.
+      # The claude/ branch is listed so the app can be published before it is merged.
+      - name: Publish
+        if: >-
+          env.SIGNING_KEYSTORE != '' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/tender-cori-9rboop')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: PDF Compressor 1.1.${{ github.run_number }}
+        run: |
+          gh release view pdf-compressor > /dev/null 2>&1 ||
+            gh release create pdf-compressor --title "PDF Compressor" --notes "" --latest=false
+          gh release upload pdf-compressor PdfCompressor.apk --clobber
+          gh release edit pdf-compressor --title "$TITLE" --notes "Built from ${GITHUB_SHA::7}."

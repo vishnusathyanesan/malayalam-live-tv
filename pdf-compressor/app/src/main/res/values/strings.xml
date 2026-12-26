@@ -3,7 +3,7 @@
     <string name="app_name">PDF Compressor</string>
     <string name="share_target">Compress PDF</string>
     <string name="intro_title">Make a PDF smaller</string>
-    <string name="intro_detail">Your file never leaves this phone. The app has no internet access.</string>
+    <string name="intro_detail">Your file never leaves this phone. The app only goes online to check for updates.</string>
     <string name="pick">Choose PDF</string>
     <string name="opening">Opening PDF…</string>
     <string name="change">Change</string>
@@ -30,4 +30,19 @@
     <string name="error_memory">This PDF is too large for this phone\'s memory</string>
     <string name="error_compress">Couldn\'t compress this PDF. It may be damaged, or the phone may be out of storage.</string>
     <string name="error_save">Couldn\'t save the file there</string>
+
+    <string name="check_updates">Check for updates (v%1$s)</string>
+    <string name="checking_updates">Checking for updates…</string>
+    <string name="up_to_date">You have the latest version</string>
+    <string name="update_check_failed">Couldn\'t check for updates. Check your internet connection.</string>
+    <string name="update_available">Update available</string>
+    <string name="update_message">Version %1$s is ready to install. You have %2$s.</string>
+    <string name="update_now">Update now</string>
+    <string name="later">Later</string>
+    <string name="update_to">Update to v%1$s</string>
+    <string name="downloading_update">Downloading update… %1$d%%</string>
+    <string name="update_failed">Couldn\'t download the update</string>
+    <string name="allow_install_title">Allow updates</string>
+    <string name="allow_install_message">To install updates, turn on “Allow from this source” for PDF Compressor on the next screen, then go back.</string>
+    <string name="open_settings">Open settings</string>
 </resources>

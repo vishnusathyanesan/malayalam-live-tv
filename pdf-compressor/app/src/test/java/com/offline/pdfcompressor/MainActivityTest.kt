@@ -1,21 +1,23 @@
 package com.offline.pdfcompressor
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.ViewModelProvider
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -23,14 +25,23 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.Random
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w400dp-h800dp-xhdpi")
 class MainActivityTest {
+
+    @Before
+    fun stayOffline() {
+        Updater.releaseUrl = "http://127.0.0.1:9/"
+    }
 
     private val app get() = RuntimeEnvironment.getApplication()
 
@@ -111,8 +122,90 @@ class MainActivityTest {
     }
 
     @Test
-    fun appHasNoNetworkPermission() {
-        val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
-        assertNull(info.requestedPermissions?.find { it == Manifest.permission.INTERNET })
+    fun newerReleaseIsOfferedDownloadedAndHandedToTheInstaller() {
+        val apk = ByteArray(300_000).also { Random(6).nextBytes(it) }
+        FakeServer { path, base ->
+            if (path == "/release") release("PDF Compressor 1.1.99999", "$base/app.apk") else apk
+        }.use { server ->
+            Updater.releaseUrl = server.base + "/release"
+            shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            waitUntil { ShadowDialog.getLatestDialog() != null }
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertEquals("Update to v1.1.99999", activity.findViewById<TextView>(R.id.update).text.toString())
+            screenshot(activity, "update")
+
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            var install: Intent? = null
+            waitUntil { shadowOf(activity).nextStartedActivity?.also { install = it } != null }
+            assertEquals("application/vnd.android.package-archive", install!!.type)
+            assertEquals("content://com.offline.pdfcompressor.files/updates/PdfCompressor.apk", install!!.dataString)
+            // AndroidX keeps the first test's Application for view models, so ask for its folder.
+            val cache = ViewModelProvider(activity)[UpdateViewModel::class.java].getApplication<App>().cacheDir
+            assertArrayEquals(apk, File(cache, "updates/PdfCompressor.apk").readBytes())
+        }
+    }
+
+    @Test
+    fun sameVersionIsNotOffered() {
+        FakeServer { _, base -> release("PDF Compressor 1.1.${BuildConfig.VERSION_CODE}", "$base/app.apk") }.use { server ->
+            Updater.releaseUrl = server.base + "/release"
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            waitUntil { server.requests > 0 }
+            activity.findViewById<View>(R.id.update).performClick()
+            waitUntil { server.requests > 1 }
+            Thread.sleep(200)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNull(ShadowDialog.getLatestDialog())
+        }
+    }
+
+    @Test
+    fun otherReleasesAreIgnored() {
+        // The TV app in the same repository.
+        assertNull(ReleaseInfo.fromJson(release("Malayalam Live TV 1.2.16", "https://x/a.apk").decodeToString()))
+        assertNull(ReleaseInfo.fromJson("{\"name\":\"PDF Compressor 1.1.5\",\"assets\":[]}"))
+    }
+
+    private fun release(title: String, apkUrl: String) =
+        "{\"name\":\"$title\",\"assets\":[{\"name\":\"PdfCompressor.apk\",\"browser_download_url\":\"$apkUrl\"}]}".toByteArray()
+
+    private fun waitUntil(condition: () -> Boolean) {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("Timed out")
+    }
+
+    /** Stands in for GitHub. */
+    private class FakeServer(private val respond: (path: String, base: String) -> ByteArray) : AutoCloseable {
+        private val socket = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        val base = "http://127.0.0.1:${socket.localPort}"
+
+        @Volatile
+        var requests = 0
+
+        init {
+            thread(isDaemon = true) {
+                while (!socket.isClosed) runCatching {
+                    socket.accept().use { client ->
+                        val reader = client.getInputStream().bufferedReader()
+                        val path = reader.readLine().split(' ')[1]
+                        while (!reader.readLine().isNullOrEmpty()) Unit
+                        val body = respond(path, base)
+                        client.getOutputStream().apply {
+                            write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                            write(body)
+                            flush()
+                        }
+                        requests++
+                    }
+                }
+            }
+        }
+
+        override fun close() = socket.close()
     }
 }
