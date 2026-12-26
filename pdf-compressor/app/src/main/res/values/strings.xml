@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PDF Compressor</string>
+    <string name="share_target">Compress PDF</string>
+    <string name="intro_title">Make a PDF smaller</string>
+    <string name="intro_detail">Your file never leaves this phone. The app has no internet access.</string>
+    <string name="pick">Choose PDF</string>
+    <string name="opening">Opening PDF…</string>
+    <string name="change">Change</string>
+    <string name="level_title">Compression</string>
+    <string name="level_light">Light: best image quality</string>
+    <string name="level_balanced">Balanced: good for sharing</string>
+    <string name="level_strong">Strong: smallest file, softer images</string>
+    <string name="level_note">Typed text stays sharp and searchable. Scanned pages are treated as images.</string>
+    <string name="compress">Compress</string>
+    <string name="compressing">Compressing… %1$d%%</string>
+    <string name="cancel">Cancel</string>
+    <string name="smaller">%1$d%% smaller</string>
+    <string name="sizes">%1$s → %2$s</string>
+    <string name="no_gain">Already compact</string>
+    <string name="no_gain_detail">This PDF can\'t be made smaller at this level. If it has images, a stronger level may help.</string>
+    <string name="signature_note">This PDF was digitally signed. The signature isn\'t valid in the compressed copy, so keep the original.</string>
+    <string name="save">Save</string>
+    <string name="share">Share</string>
+    <string name="try_again">Try another level</string>
+    <string name="another">Choose another PDF</string>
+    <string name="saved">Saved</string>
+    <string name="error_open">Couldn\'t open this file</string>
+    <string name="error_protected">This PDF is protected. Remove its password or restrictions first.</string>
+    <string name="error_memory">This PDF is too large for this phone\'s memory</string>
+    <string name="error_compress">Couldn\'t compress this PDF. It may be damaged, or the phone may be out of storage.</string>
+    <string name="error_save">Couldn\'t save the file there</string>
+</resources>

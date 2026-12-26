@@ -1,0 +1,30 @@
+name: Build PDF Compressor
+
+on:
+  push:
+    paths:
+      - "pdf-compressor/**"
+      - ".github/workflows/build-pdf-compressor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pdf-compressor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PdfCompressor-apk
+          path: pdf-compressor/app/build/outputs/apk/release/app-release.apk
